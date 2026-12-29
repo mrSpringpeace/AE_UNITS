@@ -104,7 +104,7 @@ DISCLAIMER = 'Orientační typické hodnoty (RT). Pro průkaz pevnosti použijte
 DISCLAIMER_EN = 'Indicative typical values (RT). For structural substantiation use MMPDS / CMH-17 or the material data sheet — design values depend on product form, thickness, and statistical basis (A/B).'
 
 # prevody do anglosaskych jednotek
-KG_M3_TO_LB_IN3 = 3.612729200008368e-05   # = 0.45359237 / 0.0254**3
+KG_M3_TO_LB_IN3 = 3.612729200008368e-05   # = 0.0254**3 / 0.45359237
 GPA_TO_MSI = 0.14503773773020923
 MPA_TO_KSI = 0.14503773773020923
 

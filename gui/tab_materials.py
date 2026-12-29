@@ -9,6 +9,7 @@ import customtkinter as ctk
 from data.materials import (MATERIALS, KG_M3_TO_LB_IN3, GPA_TO_MSI, MPA_TO_KSI,
                             mat_name, mat_note)
 from core import user_materials as um
+from core.units import search_key
 from core import i18n
 from gui import theme
 from gui.dialog_material import MaterialDialog
@@ -63,21 +64,20 @@ class MaterialsTab(ctk.CTkFrame):
         self.search.pack(side="left")
         self.search.bind("<KeyRelease>", lambda e: self.refill())
 
-        self.btn_add    = ctk.CTkButton(top, width=148, command=self._add)
-        self.btn_edit   = ctk.CTkButton(top, width=90, fg_color="gray40", command=self._edit)
-        self.btn_delete = ctk.CTkButton(top, width=90, fg_color="#8B2020",
-                                        hover_color="#6B1010", command=self._delete)
+        self.btn_add    = theme.set_role(
+            ctk.CTkButton(top, width=148, command=self._add), "primary")
+        self.btn_edit   = ctk.CTkButton(top, width=90, command=self._edit)
+        self.btn_delete = theme.set_role(
+            ctk.CTkButton(top, width=90, command=self._delete), "danger")
         self.btn_load   = ctk.CTkButton(top, width=148, command=self._load_lib)
-        self.btn_save   = ctk.CTkButton(top, width=148, fg_color="gray40",
-                                        command=self._save_lib)
+        self.btn_save   = ctk.CTkButton(top, width=148, command=self._save_lib)
         for btn, pad in ((self.btn_add, (16, 4)), (self.btn_edit, (4, 4)),
                          (self.btn_delete, (4, 4)), (self.btn_load, (24, 4)),
                          (self.btn_save, (4, 4))):
             btn.pack(side="left", padx=pad)
 
-        self.disclaimer_lbl = ctk.CTkLabel(
-            self, text="", text_color="gray60", anchor="w",
-            justify="left", wraplength=1000)
+        self.disclaimer_lbl = theme.set_role(ctk.CTkLabel(
+            self, text="", anchor="w", justify="left", wraplength=1000), "hint")
         self.disclaimer_lbl.grid(row=1, column=0, sticky="ew", padx=4, pady=(0, 6))
 
         self.table = ttk.Treeview(
@@ -87,6 +87,7 @@ class MaterialsTab(ctk.CTkFrame):
             self.table.column(key, width=width, anchor=anchor,
                               stretch=(key in ("name", "note")))
         self.table.grid(row=2, column=0, sticky="nsew")
+        theme.add_scrollbar(self.table)
 
         self.apply_theme()
         self.refresh_lang()
@@ -123,9 +124,9 @@ class MaterialsTab(ctk.CTkFrame):
 
     def apply_theme(self):
         theme.zebra(self.table)
+        # vlastni materialy: barevny text na podkladu hlavicek
         p = theme.palette()
-        self.table.tag_configure("user", background=p["accent"], foreground="white")
-        self.table.tag_configure("builtin", background=p["bg"])
+        self.table.tag_configure("user", background=p["s1"], foreground=p["accent_fg"])
 
     def _selected_user_idx(self):
         sel = self.table.selection()
@@ -244,16 +245,15 @@ class MaterialsTab(ctk.CTkFrame):
             messagebox.showerror(i18n.t("mat_save_error"), str(e))
 
     def refill(self):
-        needle = self.search.get().strip().lower()
+        needle = search_key(self.search.get())
         lang = i18n.get_lang()
         self.table.delete(*self.table.get_children())
         self._iid_map.clear()
-        p = theme.palette()
 
         for i, m in enumerate(self._user_mats):
             # (id, name, rho, E, nu, ftu, fty, note)
             mid, name, rho, E, nu, ftu, fty, note = m
-            if needle and needle not in name.lower() and needle not in note.lower():
+            if needle not in search_key(f"{name}\n{note}"):
                 continue
             iid = f"u{mid}"
             self.table.insert("", "end", iid=iid,
@@ -266,16 +266,12 @@ class MaterialsTab(ctk.CTkFrame):
             name = mat_name(m, lang)
             note = mat_note(m, lang)
             rho, E, nu, ftu, fty = m[1], m[2], m[3], m[4], m[5]
-            if needle and needle not in name.lower() and needle not in note.lower() \
-                    and needle not in m[0].lower() and needle not in m[6].lower():
+            if needle not in search_key(f"{name}\n{note}\n{m[0]}\n{m[6]}"):
                 continue
             tag = "odd" if bi % 2 else "even"
             iid = f"b{i}"
             self.table.insert("", "end", iid=iid,
                               values=_row_values(name, rho, E, nu, ftu, fty, note),
-                              tags=(tag, "builtin"))
+                              tags=(tag,))
             self._iid_map[iid] = ("builtin", i)
             bi += 1
-
-        theme.zebra(self.table)
-        self.table.tag_configure("user", background=p["accent"], foreground="white")

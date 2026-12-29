@@ -33,7 +33,7 @@ def main():
 
             # default when missing
             d = settings.load()
-            check(d["theme"] == "dark", "default theme dark")
+            check(d["theme"] == "grey", "default theme grey")
             check(d["fmt_mode"] == "auto", "default fmt")
 
             # migrate old Czech theme labels
@@ -53,6 +53,20 @@ def main():
             d = settings.load()
             check(d["theme"] == "light", "migrate Light -> light")
 
+            # neplatne hodnoty se vrati na vychozi, platne zustanou
+            for bad in ({"fmt_digits": 0}, {"fmt_digits": -1}, {"fmt_digits": 13},
+                        {"fmt_digits": "6"}, {"fmt_digits": True}, {"fmt_digits": None},
+                        {"theme": "purple"}, {"theme": None}, {"lang": "de"},
+                        {"fmt_mode": "xyz"}, {"fmt_mode": []}):
+                sp.write_text(json.dumps(bad), encoding="utf-8")
+                check(settings.load() == settings._DEFAULTS, f"neplatne {bad}")
+            for good in ({"theme": "system"}, {"theme": "dark", "fmt_digits": 12}):
+                sp.write_text(json.dumps(good), encoding="utf-8")
+                check(settings.load() == {**settings._DEFAULTS, **good}, f"platne {good}")
+            for junk in (b"[1, 2]", b"{", b"\xff\xfe\x00", b""):
+                sp.write_bytes(junk)
+                check(settings.load() == settings._DEFAULTS, f"vadny soubor {junk!r}")
+
             # save writes canonical keys
             settings.save({"theme": "light", "fmt_mode": "fixed",
                            "fmt_digits": 4, "lang": "cs"})
@@ -62,18 +76,23 @@ def main():
 
         importlib.reload(settings)
 
-    # OpenFOAM quantity map completeness (EN)
+    # stejne klice v obou jazycich
+    from lang import cs, en
+    check(set(cs.STRINGS) == set(en.STRINGS),
+          f"rozdilne klice CS/EN: {set(cs.STRINGS) ^ set(en.STRINGS)}")
+
+    # doplneni textu, ktery ma sam pole {key}
+    from core import i18n
+    i18n.set_lang("en")
+    check(i18n.t("dlg_err_required", key="Name") == "Field 'Name' is required.",
+          "text s polem {key}")
+
+    # preklad vsech velicin v tabulkach resicu (EN)
     from data.solver_systems import SOLVERS
     from lang.en import QUANTITY_MAP
-    of = SOLVERS["OpenFOAM"]
-    missing = []
-    for row in of["rows"]:
-        label = row[0]
-        if label.startswith("—"):
-            continue
-        if label not in QUANTITY_MAP:
-            missing.append(label)
-    check(not missing, f"OpenFOAM QUANTITY_MAP missing: {missing}")
+    missing = [row[0] for solver in SOLVERS.values() for row in solver["rows"]
+               if row[0] not in QUANTITY_MAP]
+    check(not missing, f"QUANTITY_MAP missing: {missing}")
 
     # slinch in mass category
     from core.units import HMOTNOST, convert

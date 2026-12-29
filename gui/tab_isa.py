@@ -10,6 +10,7 @@ from core.formatting import fmt
 from core.units import FT, LB, PSI, SLUG, TLAK
 from core import i18n
 from gui import theme
+from gui.inputs import ambiguity_note, read_entry
 
 ALT_UNITS = {"m": 1.0, "ft": FT, "km": 1000.0, "FL": 100 * FT}
 _INHG = TLAK.unit("inHg").factor
@@ -45,11 +46,13 @@ ROWS = [
 ]
 
 
-# barvy krivek profilu (funguji v tmavem i svetlem rezimu)
-_PROFILE_COLORS = {"sigma": "#3b8ed0", "delta": "#2fa572", "theta": "#e8a33d"}
+# barvy krivek profilu (klice palety motivu)
+_PROFILE_COLORS = {"sigma": "accent", "delta": "ok_fg", "theta": "warn_fg"}
 
 
 class IsaTab(ctk.CTkFrame):
+    _NOTE_KEY = "isa_model_note"
+
     def __init__(self, master):
         super().__init__(master, fg_color="transparent")
         self.grid_columnconfigure(0, weight=1)
@@ -57,12 +60,12 @@ class IsaTab(ctk.CTkFrame):
         self._row_ids = {}
         self._cur_h = 0.0
 
-        inp = ctk.CTkFrame(self)
+        inp = theme.set_role(ctk.CTkFrame(self), "panel")
         inp.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
 
-        self.lbl_alt = ctk.CTkLabel(inp, font=theme.ui_font(14))
+        self.lbl_alt = ctk.CTkLabel(inp, font=theme.ui_font(13))
         self.lbl_alt.grid(row=0, column=0, padx=(12, 6), pady=12)
-        self.alt_entry = ctk.CTkEntry(inp, width=140, font=("Consolas", 18), justify="right")
+        self.alt_entry = ctk.CTkEntry(inp, width=140, font=theme.mono_font(18), justify="right")
         self.alt_entry.grid(row=0, column=1, padx=6, pady=12)
         self.alt_entry.insert(0, "0")
         self.alt_entry.bind("<KeyRelease>", lambda e: self.recalc())
@@ -75,18 +78,18 @@ class IsaTab(ctk.CTkFrame):
         self.alt_type = ctk.CTkSegmentedButton(inp, command=self._on_alt_type)
         self.alt_type.grid(row=0, column=3, padx=(12, 6), pady=12)
 
-        self.lbl_dt = ctk.CTkLabel(inp, font=theme.ui_font(14))
+        self.lbl_dt = ctk.CTkLabel(inp, font=theme.ui_font(13))
         self.lbl_dt.grid(row=0, column=4, padx=(24, 6), pady=12)
-        self.dt_entry = ctk.CTkEntry(inp, width=80, font=("Consolas", 18), justify="right")
+        self.dt_entry = ctk.CTkEntry(inp, width=80, font=theme.mono_font(18), justify="right")
         self.dt_entry.grid(row=0, column=5, padx=6, pady=12)
         self.dt_entry.insert(0, "0")
         self.dt_entry.bind("<KeyRelease>", lambda e: self.recalc())
 
-        self.status = ctk.CTkLabel(inp, text="", text_color="gray60", anchor="w")
+        self.status = ctk.CTkLabel(inp, text="", anchor="w")
         self.status.grid(row=0, column=6, padx=(24, 12), pady=12, sticky="ew")
         inp.grid_columnconfigure(6, weight=1)
 
-        self.note_label = ctk.CTkLabel(self, text_color="gray60", anchor="w")
+        self.note_label = ctk.CTkLabel(self, text="", anchor="w")
         self.note_label.grid(row=1, column=0, columnspan=2, sticky="ew",
                              padx=4, pady=(0, 8))
 
@@ -98,8 +101,9 @@ class IsaTab(ctk.CTkFrame):
         self.table.column("unit", width=140, stretch=True,  anchor="w")
         self.table.grid(row=2, column=0, sticky="nsew")
         self.table.bind("<Double-1>", self._copy_row)
+        theme.add_scrollbar(self.table)
 
-        self.canvas = tk.Canvas(self, width=380, highlightthickness=0,
+        self.canvas = tk.Canvas(self, width=380, highlightthickness=1,
                                 borderwidth=0)
         self.canvas.grid(row=2, column=1, sticky="nsew", padx=(10, 0))
         self.canvas.bind("<Configure>", lambda e: self._draw_profile())
@@ -127,7 +131,7 @@ class IsaTab(ctk.CTkFrame):
         geom_lbl, press_lbl = i18n.t("alt_type_geom"), i18n.t("alt_type_press")
         self.alt_type.configure(values=[geom_lbl, press_lbl])
         self.alt_type.set(geom_lbl if self._alt_mode == "geom" else press_lbl)
-        self.note_label.configure(text=i18n.t("isa_model_note"))
+        self._update_note(self.alt_entry, self.dt_entry)
         self.table.heading("qty",  text=i18n.t("isa_col_qty"),  anchor="w")
         self.table.heading("val",  text=i18n.t("isa_col_val"),  anchor="e")
         self.table.heading("unit", text=i18n.t("isa_col_unit"), anchor="w")
@@ -137,7 +141,7 @@ class IsaTab(ctk.CTkFrame):
 
     def apply_theme(self):
         theme.zebra(self.table)
-        self._draw_profile()
+        self.recalc()       # vcetne cerveneho pole a profilu
 
     # ------------------------------------------------------------------
     def _draw_profile(self):
@@ -147,7 +151,7 @@ class IsaTab(ctk.CTkFrame):
         if w < 80 or hp < 80:
             return
         p = theme.palette()
-        c.configure(bg=p["bg"])
+        c.configure(bg=p["s0"], highlightbackground=p["border"])
         c.delete("all")
 
         top, bot, left, right = 34, 30, 40, 14
@@ -164,15 +168,15 @@ class IsaTab(ctk.CTkFrame):
         for alt in range(0, int(h_top) + 1, step):
             x0, y = xy(0, alt)
             x1, _ = xy(x_max, alt)
-            c.create_line(x0, y, x1, y, fill=p["bg_head"])
+            c.create_line(x0, y, x1, y, fill=p["border"])
             c.create_text(x0 - 5, y, text=f"{alt // 1000}", anchor="e",
-                          fill=p["fg_dim"], font=theme.ui_font(9))
+                          fill=p["muted"], font=theme.ui_font(9))
         for v in (0.0, 0.25, 0.5, 0.75, 1.0):
             x, y0 = xy(v, 0)
             _, y1 = xy(v, h_top)
-            c.create_line(x, y0, x, y1, fill=p["bg_head"])
+            c.create_line(x, y0, x, y1, fill=p["border"])
             c.create_text(x, y0 + 5, text=f"{v:g}", anchor="n",
-                          fill=p["fg_dim"], font=theme.ui_font(9))
+                          fill=p["muted"], font=theme.ui_font(9))
 
         # krivky standardni atmosfery
         alts = list(range(0, int(min(h_top, H_MAX)), 1000))
@@ -184,26 +188,26 @@ class IsaTab(ctk.CTkFrame):
             pts["delta"] += xy(r.delta, alt)
             pts["theta"] += xy(r.theta, alt)
         for key, coords in pts.items():
-            c.create_line(*coords, fill=_PROFILE_COLORS[key],
+            c.create_line(*coords, fill=p[_PROFILE_COLORS[key]],
                           width=2, smooth=True)
 
         # titulek + legenda
         c.create_text(left, 8, text=i18n.t("isa_profile"), anchor="nw",
-                      fill=p["fg"], font=theme.ui_font(10, "bold"))
-        lx = left
-        for sym, key in (("σ", "sigma"), ("δ", "delta"), ("θ", "theta")):
-            t_id = c.create_text(lx, hp - 6, text=sym, anchor="sw",
-                                 fill=_PROFILE_COLORS[key],
+                      fill=p["text"], font=theme.ui_font(10, "bold"))
+        lx = w - right
+        for sym, key in (("θ", "theta"), ("δ", "delta"), ("σ", "sigma")):
+            t_id = c.create_text(lx, 6, text=sym, anchor="ne",
+                                 fill=p[_PROFILE_COLORS[key]],
                                  font=theme.ui_font(11, "bold"))
-            lx = c.bbox(t_id)[2] + 12
+            lx = c.bbox(t_id)[0] - 12
 
         # znacka aktualni vysky
         if self._cur_h is not None and 0 <= self._cur_h <= h_top:
             x0, y = xy(0, self._cur_h)
             x1, _ = xy(x_max, self._cur_h)
-            c.create_line(x0, y, x1, y, fill=p["fg"], dash=(4, 3))
+            c.create_line(x0, y, x1, y, fill=p["text"], dash=(4, 3))
             c.create_text(x1, y - 3, text=f"{self._cur_h / 1000:.2f} km",
-                          anchor="se", fill=p["fg"], font=theme.ui_font(9))
+                          anchor="se", fill=p["text"], font=theme.ui_font(9))
 
     def _copy_row(self, event):
         iid = self.table.identify_row(event.y)
@@ -213,21 +217,21 @@ class IsaTab(ctk.CTkFrame):
         if val:
             self.clipboard_clear()
             self.clipboard_append(val)
-            self.status.configure(text=f"{i18n.t('copied')} {val}")
-            self.after(1800, lambda: self.status.configure(text=""))
+            theme.say(self.status, f"{i18n.t('copied')} {val}")
+            self.after(1800, self.recalc)     # vrati puvodni stav
 
-    def _parse(self, entry):
-        txt = entry.get().strip().replace(",", ".").replace(" ", "")
-        if txt in ("", "-", "+"):
-            return None
-        try:
-            return float(txt)
-        except ValueError:
-            return None
+    def _update_note(self, *entries):
+        """Vysvetlivka modelu, nebo upozorneni na nejednoznacnou carku."""
+        note = ambiguity_note(*entries)
+        if note:
+            theme.say(self.note_label, f"  {note}", "notice")
+        else:
+            theme.say(self.note_label, i18n.t(self._NOTE_KEY))
 
     def recalc(self):
-        alt = self._parse(self.alt_entry)
-        dt = self._parse(self.dt_entry)
+        alt = read_entry(self.alt_entry)
+        dt = read_entry(self.dt_entry)
+        self._update_note(self.alt_entry, self.dt_entry)
         if alt is None or dt is None:
             self._clear(i18n.t("isa_invalid"))
             return
@@ -241,7 +245,7 @@ class IsaTab(ctk.CTkFrame):
             h_rho = density_altitude(r.rho)
         except ValueError:
             h_rho = None
-        self.status.configure(text=i18n.t("isa_geom_alt", v=fmt(r.z)))
+        theme.say(self.status, i18n.t("isa_geom_alt", v=fmt(r.z)))
         vals = {
             "z": r.z, "z_ft": r.z / FT,
             "h": r.h, "h_ft": r.h / FT,
@@ -265,7 +269,7 @@ class IsaTab(ctk.CTkFrame):
         self._draw_profile()
 
     def _clear(self, msg):
-        self.status.configure(text=msg)
+        theme.say(self.status, msg, "error")
         for iid in self._row_ids.values():
             self.table.set(iid, "val", "")
         self._cur_h = None

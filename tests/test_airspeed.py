@@ -1,5 +1,6 @@
 """Kontrola prevodu rychlosti letu (CAS/EAS/TAS/Mach)."""
 
+import math
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -57,6 +58,39 @@ def main():
     if not tas_hot > tas_std:
         print("FAIL dT: TAS nevzrostla s teplotou")
         failed += 1
+
+    # M = 1 je platny: tam a zpet pres CAS v cele troposfere i nad ni
+    for h in range(0, 20001, 10):
+        atm = isa_h(h)
+        try:
+            back = speeds(atm, speeds(atm, 1.0, "Mach").cas, "CAS").mach
+            check(f"h={h} M1->CAS->M1", back, 1.0, 1e-9)
+        except ValueError as e:
+            print(f"FAIL h={h} M1->CAS->M1: {e}")
+            failed += 1
+
+    # male rychlosti: u hladiny more TAS = EAS = CAS, q_c -> q
+    for v in (1e-6, 1e-5, 1e-3, 1.0):
+        r = speeds(isa(0), v, "TAS")
+        check(f"SL cas pri {v} m/s", r.cas, v, 1e-9)
+        check(f"SL qc pri {v} m/s", r.qc / r.q, 1.0, 1e-5)
+    check("nulova rychlost", speeds(isa(0), 0.0, "CAS").tas, 0.0, 0)
+
+    # nesmyslny vstup -> chyba s klicem, ne nan nebo OverflowError
+    for value, kind, h, key in ((math.nan, "Mach", 0, "as_err_negative"),
+                                (math.inf, "CAS", 0, "as_err_negative"),
+                                (-1.0, "TAS", 0, "as_err_negative"),
+                                (1e100, "CAS", 0, "as_cas_range"),
+                                (1e200, "TAS", 0, "as_supersonic"),
+                                (1.0, "Mach", -2000, "as_cas_range")):
+        try:
+            speeds(isa(h), value, kind)
+            print(f"FAIL {value} {kind} v {h} m melo selhat")
+            failed += 1
+        except ValueError as e:
+            if getattr(e, "key", None) != key:
+                print(f"FAIL {value} {kind}: klic {getattr(e, 'key', e)}, cekan {key}")
+                failed += 1
 
     # nadzvuk musi vyhodit chybu
     try:

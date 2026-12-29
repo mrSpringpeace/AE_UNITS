@@ -19,8 +19,8 @@ def get_lang() -> str:
     return _lang
 
 
-def t(key: str, **kwargs) -> str:
-    """Prelozi UI klic; fallback = klic sam."""
+def t(key: str, /, **kwargs) -> str:
+    """Prelozi UI klic; fallback = klic sam. (Text smi mit i pole {key}.)"""
     s = _strings.get(key, key)
     return s.format(**kwargs) if kwargs else s
 

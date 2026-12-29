@@ -39,12 +39,12 @@ SOLVERS = {
 
     "Nastran": {
         "note": ("Nastran jednotky nekontroluje. Pozor na anglosaské modely: "
-                 "hustota bývá zadána jako tíhová (lb/in³) v kombinaci s "
-                 "PARAM,WTMASS,0.00259 (= 1/386.089) — zkontrolujte, zda model "
+                 "hustota bývá zadána jako tíhová (lbf/in³) v kombinaci s "
+                 "PARAM,WTMASS,0.00259 (≈ 1/386.089) — zkontrolujte, zda model "
                  "WTMASS používá, jinak vyjde hmotnostní matice 386× špatně!"),
         "note_en": ("Nastran does not check units. Watch out for US models: "
-                    "density is often entered as weight density (lb/in³) together with "
-                    "PARAM,WTMASS,0.00259 (= 1/386.089) — check whether the model uses "
+                    "density is often entered as weight density (lbf/in³) together with "
+                    "PARAM,WTMASS,0.00259 (≈ 1/386.089) — check whether the model uses "
                     "WTMASS, otherwise the mass matrix will be off by a factor of 386!"),
         "systems": ["SI (m, kg, s)", "SI (mm, t, s)", "US (in, slinch, s)", "US (ft, slug, s)"],
         "rows": [
@@ -63,21 +63,22 @@ SOLVERS = {
             ("E ocel (210 GPa)",  "2.10e11",  "210 000",  "3.046e7",       "4.386e9"),
             ("ρ hliník (2700 kg/m³)", "2700", "2.70e-9",  "2.526e-4",      "5.239"),
             ("E hliník (70 GPa)", "7.0e10",   "70 000",   "1.015e7",       "1.462e9"),
-            ("WTMASS (při lb/in³)", "—",      "—",        "0.002590",      "—"),
+            ("WTMASS (při lbf/in³)", "—",     "—",        "0.00259008",      "—"),
         ],
     },
 
     "OpenFOAM": {
-        "note": ("OpenFOAM pracuje výhradně v SI — jednotky jsou součástí "
-                 "definice polí (dimensions). Pozor: nestlačitelné řešiče "
+        "note": ("OpenFOAM ve výchozím nastavení pracuje v SI — rozměry jsou "
+                 "součástí definice polí (dimensions). Pozor: nestlačitelné řešiče "
                  "(simpleFoam, pisoFoam, pimpleFoam) počítají s kinematickým "
-                 "tlakem p* = p/ρ [m²/s²]; skutečný tlak v Pa dostanete "
-                 "vynásobením hustotou."),
-        "note_en": ("OpenFOAM always uses SI — units are part of the field definition "
-                    "(dimensions). Note: incompressible solvers (simpleFoam, pisoFoam, "
+                 "tlakem p* = p/ρ [m²/s²]; vynásobením hustotou dostanete tlak "
+                 "v Pa vůči zvolené referenci (pRefValue), ne absolutní."),
+        "note_en": ("OpenFOAM uses SI by default — physical dimensions are part of "
+                    "the field definition (dimensions). Note: incompressible solvers (simpleFoam, pisoFoam, "
                     "pimpleFoam) work with kinematic pressure p* = p/ρ [m²/s²]; "
-                    "multiply by density to get the actual pressure in Pa."),
-        "systems": ["SI (always!)"],
+                    "multiplying by density gives pressure in Pa relative to the "
+                    "chosen reference (pRefValue), not absolute pressure."),
+        "systems": ["SI (m, kg, s)"],
         "rows": [
             ("Délka",                        "m"),
             ("Čas",                          "s"),

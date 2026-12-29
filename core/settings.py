@@ -3,11 +3,12 @@
 import json
 
 from core import paths
+from core.formatting import MODES, valid_digits
 
 _PATH = paths.writable_dir() / "settings.json"
 
 _DEFAULTS = {
-    "theme":      "dark",
+    "theme":      "grey",
     "fmt_mode":   "auto",
     "fmt_digits": 6,
     "lang":       "cs",
@@ -20,28 +21,35 @@ _FMT_MIGRATE = {
     "Pevný (123456.79)":  "fixed",
 }
 
+THEMES = ("grey", "light", "dark", "system")
+LANGS = ("cs", "en")
+
 _THEME_MIGRATE = {
     "Tmavý": "dark",
     "Světlý": "light",
     "Dark":  "dark",
     "Light": "light",
-    "dark":  "dark",
-    "light": "light",
 }
+
+
+def _clean(data: dict) -> dict:
+    """Doplni chybejici klice, prevede stare a neplatne hodnoty vrati na vychozi."""
+    out = {**_DEFAULTS, **data}
+    out["fmt_mode"] = _FMT_MIGRATE.get(out["fmt_mode"], out["fmt_mode"])
+    out["theme"] = _THEME_MIGRATE.get(out["theme"], out["theme"])
+    for key, ok in (("fmt_mode", out["fmt_mode"] in MODES),
+                    ("theme", out["theme"] in THEMES),
+                    ("lang", out["lang"] in LANGS),
+                    ("fmt_digits", valid_digits(out["fmt_digits"]))):
+        if not ok:
+            out[key] = _DEFAULTS[key]
+    return out
 
 
 def load() -> dict:
     try:
-        data = json.loads(_PATH.read_text(encoding="utf-8"))
-        merged = {**_DEFAULTS, **data}
-        merged["fmt_mode"] = _FMT_MIGRATE.get(merged["fmt_mode"], merged["fmt_mode"])
-        if merged["fmt_mode"] not in ("auto", "sci", "fixed"):
-            merged["fmt_mode"] = _DEFAULTS["fmt_mode"]
-        merged["theme"] = _THEME_MIGRATE.get(merged.get("theme", "dark"), "dark")
-        if merged["theme"] not in ("dark", "light"):
-            merged["theme"] = "dark"
-        return merged
-    except (FileNotFoundError, json.JSONDecodeError, TypeError, OSError):
+        return _clean(json.loads(_PATH.read_text(encoding="utf-8")))
+    except (ValueError, TypeError, OSError):     # vadny JSON, kodovani, soubor
         return dict(_DEFAULTS)
 
 

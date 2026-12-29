@@ -1,4 +1,7 @@
-"""Mezinarodni standardni atmosfera (ISA / US Standard Atmosphere 1976).
+"""Mezinarodni standardni atmosfera (ISA, vrstvy podle US Standard Atmosphere 1976).
+
+Plynova konstanta je z ISA (ISO 2533); US 1976 ma 287.05307, coz v 11 km
+dela 0.02 Pa. Nad 80 km se neodlisuje kineticka teplota (rozdil do 0.1 K).
 
 Platnost -2 az 86 km geometricke vysky.
 Vstup isa() je geometricka vyska; interne se prevadi na geopotencialni.
@@ -48,12 +51,14 @@ for _i, (_hb, _L) in enumerate(_LAYERS[:-1]):
         _p = _p * (_t / (_t + _L * _dh)) ** (G0 / (R * _L))
         _t = _t + _L * _dh
 
+# Nad touto teplotou uz model (idealni plyn, Sutherland) nedava smysl
+T_LIMIT = 2000.0
+
 # Geometricke limity (ofic. US 1976: 0–86 km; aplikace umoznuje -2 km)
 Z_MIN, Z_MAX = -2000.0, 86000.0
 # Geopotencialni limity odpovidajici geometrickym koncum
 H_MIN = R_EARTH * Z_MIN / (R_EARTH + Z_MIN)  # ~-2000.63 m
 H_MAX = R_EARTH * Z_MAX / (R_EARTH + Z_MAX)  # ~84852.05 m
-_H_TABLE_TOP = _LAYERS[-1][0]                # 84852.0 m geopot. (US-1976)
 
 
 class AtmosphereError(ValueError):
@@ -67,18 +72,17 @@ class AtmosphereError(ValueError):
 
 def _std_Tp(h: float) -> tuple:
     """Standardni (T, p) v geopotencialni vysce h [m]. Bez kontroly rozsahu."""
-    # z=86000 m geometrickych da h o zlomek m nad 84852 — clamp na tabulku
-    h_use = min(h, _H_TABLE_TOP)
+    # 86 km geometrickych je 4.6 cm nad 84852 m: posledni vrstva jen pokracuje
     base = _BASES[0]
     for b in _BASES:
-        if h_use >= b[0]:
+        if h >= b[0]:
             base = b
         else:
             break
     h_b, T_b, p_b, L = base
     if L == 0.0:
-        return T_b, p_b * math.exp(-G0 * (h_use - h_b) / (R * T_b))
-    T = T_b + L * (h_use - h_b)
+        return T_b, p_b * math.exp(-G0 * (h - h_b) / (R * T_b))
+    T = T_b + L * (h - h_b)
     return T, p_b * (T_b / T) ** (G0 / (R * L))
 
 
@@ -106,7 +110,7 @@ def _from_geopot(h: float, dT: float = 0.0, z: float | None = None) -> IsaResult
     """Sdilena cesta: geopotencialni h + dT -> IsaResult."""
     T_std, p = _std_Tp(h)
     T = T_std + dT
-    if T <= 0.0:
+    if not (0.0 < T <= T_LIMIT):          # chyti i nan a inf
         raise AtmosphereError("isa_err_temp")
     rho = p / (R * T)
     a = math.sqrt(GAMMA * R * T)

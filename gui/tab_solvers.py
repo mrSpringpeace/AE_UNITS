@@ -18,17 +18,18 @@ class SolversTab(ctk.CTkFrame):
 
         self.selector = ctk.CTkSegmentedButton(
             self, values=list(SOLVERS.keys()), command=self.select_solver,
-            font=theme.ui_font(14))
+            font=theme.ui_font(13))
         self.selector.grid(row=0, column=0, sticky="w", pady=(0, 10))
 
         self.note_label = ctk.CTkLabel(
             self, text="", anchor="w", justify="left", wraplength=950,
-            text_color=("gray25", "gray75"), font=theme.ui_font(13))
+            font=theme.ui_font(13))
         self.note_label.grid(row=1, column=0, sticky="ew", padx=4, pady=(0, 10))
 
         self.table = ttk.Treeview(self, style="AE.Treeview", show="headings",
                                   selectmode="browse")
         self.table.grid(row=2, column=0, sticky="nsew")
+        theme.add_scrollbar(self.table)
 
         self.selector.set(self._current_solver)
         self.select_solver(self._current_solver)
@@ -72,5 +73,5 @@ class SolversTab(ctk.CTkFrame):
 
     def _repaint_sep(self):
         p = theme.palette()
-        self.table.tag_configure("sep", background=p["bg_head"],
-                                 foreground=p["fg_dim"])
+        self.table.tag_configure("sep", background=p["s1"],
+                                 foreground=p["text2"])
