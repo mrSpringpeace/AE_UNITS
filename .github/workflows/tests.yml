@@ -25,6 +25,9 @@ jobs:
       - name: Run unit conversion tests
         run: python tests/test_units.py
 
+      - name: Run number parsing and formatting tests
+        run: python tests/test_numbers.py
+
       - name: Run ISA atmosphere tests
         run: python tests/test_isa.py
 

@@ -103,6 +103,23 @@ def main():
     except ValueError:
         pass
 
+    # horni okraj: inverze musi vratit stejnou vysku
+    top = isa(86000)
+    for name, h in (("pressure", pressure_altitude(top.p)),
+                    ("density", density_altitude(top.rho))):
+        if abs(h - top.h) > 1e-6:
+            print(f"FAIL {name}_altitude na 86 km: {h} vs {top.h}")
+            failed += 1
+
+    # nekonecna, neciselna a nesmyslna odchylka teploty
+    for dt in (float("nan"), float("inf"), 1e300):
+        try:
+            isa(0, dT=dt)
+            print(f"FAIL: isa(0, dT={dt}) nevyhodilo chybu")
+            failed += 1
+        except ValueError:
+            pass
+
     # ekstremni Delta ISA -> T <= 0
     try:
         isa(0, dT=-300)

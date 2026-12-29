@@ -14,18 +14,17 @@ from gui.tab_airspeed import AirspeedTab
 from gui.tab_materials import MaterialsTab
 
 APP_TITLE = "AE_UNITS"
-VERSION = "0.42"
+VERSION = "0.43"
 
 
 class App(ctk.CTk):
     def __init__(self):
+        theme.setup()
         super().__init__()
 
         self._s = cfg.load()
         i18n.set_lang(self._s.get("lang", "cs"))
-        is_dark = self._s.get("theme", "dark") == "dark"
-        ctk.set_appearance_mode("dark" if is_dark else "light")
-        ctk.set_default_color_theme("blue")
+        theme.set_theme(self._s["theme"])
         formatting.set_format(mode=self._s["fmt_mode"],
                               digits=self._s["fmt_digits"])
 
@@ -40,7 +39,7 @@ class App(ctk.CTk):
         theme.apply_treeview_style(self)
 
         # --- toolbar -----------------------------------------------------
-        bar = ctk.CTkFrame(self)
+        bar = theme.set_role(ctk.CTkFrame(self), "shell")
         bar.grid(row=0, column=0, sticky="ew", padx=10, pady=(8, 0))
         bar.grid_columnconfigure(0, weight=1)
 
@@ -49,10 +48,10 @@ class App(ctk.CTk):
             row=0, column=0, sticky="w", padx=12)
 
         self.btn_copy_table = ctk.CTkButton(
-            bar, width=130, fg_color="gray40", command=self._copy_table)
+            bar, width=130, command=self._copy_table)
         self.btn_copy_table.grid(row=0, column=1, padx=4, pady=8)
         self.btn_csv = ctk.CTkButton(
-            bar, width=100, fg_color="gray40", command=self._export_csv)
+            bar, width=100, command=self._export_csv)
         self.btn_csv.grid(row=0, column=2, padx=(4, 12), pady=8)
 
         self.fmt_label = ctk.CTkLabel(bar)
@@ -69,14 +68,16 @@ class App(ctk.CTk):
         self.digits_menu.set(str(self._s["fmt_digits"]))
         self.digits_menu.grid(row=0, column=6, padx=4, pady=8)
 
-        self.theme_switch = ctk.CTkSegmentedButton(
-            bar, values=["dark", "light"], command=self._on_theme_change)
-        self.theme_switch.grid(row=0, column=7, padx=(24, 8), pady=8)
+        self.theme_label = ctk.CTkLabel(bar)
+        self.theme_label.grid(row=0, column=7, padx=(12, 4))
+        self.theme_menu = ctk.CTkOptionMenu(
+            bar, width=130, command=self._on_theme_change)
+        self.theme_menu.grid(row=0, column=8, padx=4, pady=8)
 
         self.lang_switch = ctk.CTkSegmentedButton(
             bar, values=["EN", "CS"], command=self._on_lang_change, width=90)
         self.lang_switch.set(self._s.get("lang", "cs").upper())
-        self.lang_switch.grid(row=0, column=8, padx=(8, 12), pady=8)
+        self.lang_switch.grid(row=0, column=9, padx=(8, 12), pady=8)
 
         # --- taby --------------------------------------------------------
         self.tabs = ctk.CTkTabview(self, anchor="nw")
@@ -87,7 +88,7 @@ class App(ctk.CTk):
         # vlastni mapa klic -> aktualni titulek (bez private CTK API)
         self._tab_title = {}
         for key in self._tab_names:
-            title = i18n.t(key)
+            title = self._title(key)
             self._tab_title[key] = title
             t = self.tabs.add(title)
             t.grid_columnconfigure(0, weight=1)
@@ -119,6 +120,7 @@ class App(ctk.CTk):
         }
 
         self._refresh_toolbar_labels()
+        self._repaint()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ------------------------------------------------------------------
@@ -127,14 +129,16 @@ class App(ctk.CTk):
         self.digits_label.configure(text=i18n.t("digits_label"))
         self.btn_copy_table.configure(text=i18n.t("btn_copy_table"))
         self.btn_csv.configure(text=i18n.t("btn_export_csv"))
-        dark_lbl  = i18n.t("theme_dark")
-        light_lbl = i18n.t("theme_light")
-        self.theme_switch.configure(values=[dark_lbl, light_lbl])
-        is_dark = self._s.get("theme", "dark") == "dark"
-        self.theme_switch.set(dark_lbl if is_dark else light_lbl)
+        self.theme_label.configure(text=i18n.t("theme_label"))
+        self.theme_menu.configure(values=[i18n.t(f"theme_{k}") for k in cfg.THEMES])
+        self.theme_menu.set(i18n.t(f"theme_{self._s['theme']}"))
         labels = [i18n.t(f"fmt_{k}") for k in formatting.MODES]
         self.fmt_menu.configure(values=labels)
         self.fmt_menu.set(i18n.t(f"fmt_{self._s['fmt_mode']}"))
+
+    @staticmethod
+    def _title(key: str) -> str:
+        return f"  {i18n.t(key)}  "      # mezery = odsazeni v tlacitku karty
 
     def _current_tab_key(self) -> str:
         current = self.tabs.get()
@@ -180,14 +184,18 @@ class App(ctk.CTk):
         for tab in self._recalcable:
             tab.recalc()
 
-    def _on_theme_change(self, value):
-        is_dark = value == i18n.t("theme_dark")
-        ctk.set_appearance_mode("dark" if is_dark else "light")
-        self._s["theme"] = "dark" if is_dark else "light"
-        self._save_settings()
+    def _repaint(self):
         theme.apply_treeview_style(self)
+        theme.paint(self)
         for tab in self._theme_aware:
             tab.apply_theme()
+
+    def _on_theme_change(self, value):
+        name = next((k for k in cfg.THEMES if i18n.t(f"theme_{k}") == value), "grey")
+        theme.set_theme(name)
+        self._s["theme"] = name
+        self._save_settings()
+        self._repaint()
 
     def _on_lang_change(self, value):
         lang = value.lower()
@@ -196,7 +204,7 @@ class App(ctk.CTk):
         self._save_settings()
         for key in self._tab_names:
             old = self._tab_title[key]
-            new = i18n.t(key)
+            new = self._title(key)
             if old != new:
                 try:
                     self.tabs.rename(old, new)

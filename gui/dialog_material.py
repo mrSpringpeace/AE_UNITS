@@ -2,6 +2,8 @@
 
 import customtkinter as ctk
 from core import i18n
+from core.parsing import parse_number
+from gui import theme
 
 # (i18n klic, interni klic, typ, optional)
 _FIELDS = [
@@ -47,21 +49,22 @@ class MaterialDialog(ctk.CTkToplevel):
                 if v is not None:
                     e.insert(0, str(v))
 
-        self._err = ctk.CTkLabel(self, text="", text_color="red", anchor="w")
+        self._err = theme.set_role(ctk.CTkLabel(self, text="", anchor="w"), "error")
         self._err.grid(row=len(_FIELDS), column=0, columnspan=2,
                        padx=16, pady=(4, 0), sticky="w")
 
         btns = ctk.CTkFrame(self, fg_color="transparent")
         btns.grid(row=len(_FIELDS) + 1, column=0, columnspan=2, pady=(8, 14))
-        ctk.CTkButton(btns, text=i18n.t("dlg_btn_save"), width=100,
-                      command=self._submit).pack(side="left", padx=8)
+        theme.set_role(
+            ctk.CTkButton(btns, text=i18n.t("dlg_btn_save"), width=100,
+                          command=self._submit), "primary").pack(side="left", padx=8)
         ctk.CTkButton(btns, text=i18n.t("dlg_btn_cancel"), width=100,
-                      fg_color="gray40",
                       command=self.destroy).pack(side="left", padx=8)
 
         self.bind("<Return>", lambda e: self._submit())
         self.bind("<Escape>", lambda e: self.destroy())
         self._entries["name"][0].focus_set()
+        theme.paint(self)
         self.after(50, self._center)
 
     def _center(self):
@@ -77,20 +80,27 @@ class MaterialDialog(ctk.CTkToplevel):
     def _submit(self):
         values = {}
         for key, (e, typ, optional) in self._entries.items():
-            raw = e.get().strip().replace(",", ".")
+            raw = e.get().strip()
             if not raw:
                 if not optional:
                     self._err.configure(
                         text=i18n.t("dlg_err_required", key=self._field_label(key)))
                     return
                 values[key] = None
+            elif typ is str:
+                values[key] = raw
             else:
-                try:
-                    values[key] = typ(raw)
-                except ValueError:
+                parsed = parse_number(raw)
+                if parsed.value is None:
                     self._err.configure(
                         text=i18n.t("dlg_err_invalid", key=self._field_label(key)))
                     return
+                if parsed.ambiguous:      # do knihovny jen jednoznacna cisla
+                    self._err.configure(text=i18n.t(
+                        "dlg_err_ambiguous", key=self._field_label(key),
+                        dec=raw.replace(",", "."), alt=raw.replace(",", "")))
+                    return
+                values[key] = parsed.value
         # vysledek bez id — volajici prida/zachova id
         self.result = (values["name"], values["rho"], values["E"], values["nu"],
                        values["ftu"], values["fty"], values["note"] or "")

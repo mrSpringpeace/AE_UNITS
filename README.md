@@ -18,39 +18,45 @@ Desktop utility for aerospace engineers and designers. Replaces ad-hoc Google se
 ## Features
 
 ### Unit Converter
-28 categories, ~145 units — SI and imperial, covering the units found in Niu and Bruhn literature.
+42 categories, 282 units — SI and imperial, covering the units found in Niu and Bruhn literature. Categories are grouped by field: geometry, mass, forces and stiffness, stress and fracture, motion, flow, energy and heat, propulsion.
 
-Live recalculation as you type. Entire table of all units updated at once — one glance answers "100 KTAS = ? m/s = ? km/h = ? ft/s". Double-click any table row to copy the value. Type a unit into the search box (e.g. `psi`) to jump straight to its category.
+Live recalculation as you type. Entire table of all units updated at once — one glance answers "100 KTAS = ? m/s = ? km/h = ? ft/s". Click a table row to make it the target unit, double-click to copy the value. Type a unit into the search box (e.g. `psi`, `kg/m3`) to jump straight to its category.
+
+Input accepts a decimal point or comma and grouped thousands (`1,234.5`, `1.234,5`, `1 234,5`). A lone `210,000` is read as 210 and the app says so, instead of silently being off by a factor of 1000. Temperatures below absolute zero are rejected, and the fixed format switches to scientific notation rather than showing steel density in t/mm³ as `0.000000`.
 
 | Category | Notable units |
 |---|---|
-| Length | m, mm, in, ft, NM |
-| Speed | m/s, kt (KTAS/KIAS/KEAS), ft/min, mph |
-| Pressure / Stress | Pa, MPa, psi, ksi, psf, kgf/mm² |
+| Length | m, mm, µm, in, mil, ft, NM |
+| Speed | m/s, mm/s, mm/ms, kt, ft/min, mph |
+| Pressure / Stress | Pa, hPa, MPa, psi, ksi, Msi, psf, daN/mm², inHg, inH₂O |
 | Force | N, kN, lbf, kip, kgf |
 | Mass | kg, slug, slinch (lbf·s²/in) |
-| Density | kg/m³, t/mm³ (Abaqus), lb/in³, slug/ft³ |
+| Density | kg/m³, t/mm³ (Abaqus), g/mm³, slinch/in³, lb/in³, slug/ft³, lb/gal |
 | Second Moment of Area | m⁴, mm⁴, in⁴ |
-| Fracture Toughness | MPa·√m, ksi·√in |
-| Areal Weight | kg/m², g/m², oz/yd² (fabric) |
+| Strain | m/m, µε, % |
+| Fracture Toughness / Energy | MPa·√m, ksi·√in · J/m², in·lbf/in² |
+| Stiffness | N/mm, lbf/in · N·m/rad, lbf·in/° · EI/GJ in N·mm², lbf·in² |
+| Areal / Linear Mass | kg/m · kg/m², g/m², oz/yd² (fabric) |
 | Temperature | K, °C, °F, °R — plus a separate ΔT category (no offset!) |
 | Running Load / Shear Flow | N/mm, kN/m, lbf/in, lbf/ft |
-| Mass Flow | kg/s, kg/h, lb/min, lb/h |
+| Mass / Volumetric Flow | kg/s, kg/h, lb/h · L/min, GPM, GPH, CFM |
+| Heat | α in µm/(m·K), specific heat, conductivity, heat flux |
 | SFC | TSFC g/(kN·s), lb/(lbf·h) · BSFC g/(kW·h), lb/(hp·h) |
-| … and more | moment, energy, power, viscosity, spring stiffness, angular velocity… |
+| Impulse / Isp | N·s, lbf·s · s, m/s |
+| … and more | moment, energy, power, viscosity, frequency, angular velocity… |
 
 ### Solver Unit Systems
 Pick a solver → see consistent unit system combinations with reference material values:
 
 - **Abaqus** — SI (m), SI (mm/t/s), US (in/slinch), US (ft/slug)
 - **Nastran** — same + `WTMASS` note for lb/in³ density models
-- **OpenFOAM** — SI only; note on kinematic pressure p/ρ for incompressible solvers
+- **OpenFOAM** — SI (the default); note on kinematic pressure p/ρ for incompressible solvers
 - **PAM-CRASH** — (mm/g/ms) → MPa and (mm/kg/ms) → GPa crash systems
 
 Each table includes reference material properties (steel, aluminium) in every unit system.
 
 ### ISA Atmosphere
-US Standard Atmosphere 1976, 0–86 km.
+ISA / US Standard Atmosphere 1976, −2 to 86 km.
 
 - Input: altitude in m / ft / km / FL — **geometric or pressure altitude** (toggle), optional ΔISA offset
 - Output: T, p, ρ, speed of sound (m/s + kt), dynamic and kinematic viscosity, σ, δ, θ, **1/√σ** (TAS↔EAS factor), geometric / geopotential / **density altitude**
@@ -118,6 +124,7 @@ AE_UNITS/
 │   ├── units.py           # unit definitions and conversion engine
 │   ├── isa.py             # ISA 1976 model + pressure/density altitude inversion
 │   ├── airspeed.py        # CAS/EAS/TAS/Mach compressible conversions
+│   ├── parsing.py         # reading numbers from input fields
 │   ├── formatting.py      # global number format state
 │   ├── i18n.py            # localization engine (CS / EN)
 │   ├── paths.py           # resource / writable dirs (dev, PyInstaller, Nuitka)
@@ -131,7 +138,8 @@ AE_UNITS/
 │   └── en.py              # English UI strings + quantity map
 ├── gui/
 │   ├── app.py             # main window, toolbar (format, theme, language, export)
-│   ├── theme.py           # dark/light palette for native Tk widgets
+│   ├── theme.py           # grey/light/dark palettes, fonts, widget colours
+│   ├── inputs.py          # shared numeric input handling
 │   ├── export.py          # table → CSV / clipboard
 │   ├── tab_converter.py
 │   ├── tab_solvers.py
@@ -142,7 +150,9 @@ AE_UNITS/
 ├── docs/
 │   └── screenshot.png
 └── tests/
+    ├── reference_factors.py   # independent factors (generated with pint)
     ├── test_units.py
+    ├── test_numbers.py
     ├── test_isa.py
     ├── test_airspeed.py
     ├── test_materials.py
@@ -154,7 +164,7 @@ AE_UNITS/
 
 ## Conversion accuracy
 
-All conversion factors are exact SI / NIST 2019 values where defined:
+Conversion factors follow the exact definitions (SI, NIST SP 811) where they exist:
 
 | Factor | Value |
 |---|---|
@@ -163,7 +173,7 @@ All conversion factors are exact SI / NIST 2019 values where defined:
 | 1 lbf | = 4.4482216152605 N (exact) |
 | g₀ | = 9.80665 m/s² (exact) |
 
-The test suite checks 36 known values from aerospace literature (Niu, Bruhn), runs a roundtrip test across all units in all categories, and validates the airspeed calculator against the classic M 0.80 / FL350 ≈ 272 KCAS reference point.
+The test suite compares every linear unit with an independent factor generated by the [pint](https://pint.readthedocs.io) library, checks known values from aerospace literature (Niu, Bruhn), runs a roundtrip test across all units, and validates the airspeed calculator against the classic M 0.80 / FL350 ≈ 272 KCAS reference point.
 
 ---
 
@@ -176,6 +186,7 @@ The test suite checks 36 known values from aerospace literature (Niu, Bruhn), ru
 - [x] ISA atmosphere profile plot (σ/δ/θ, native canvas)
 - [x] More materials (29 entries: further Al alloys, Ti, steels, composites, cores)
 - [x] v0.42 — ISA endpoint/ΔISA fixes, EN materials & OpenFOAM labels, portable/APPDATA data dir, packaging fixes
+- [x] v0.43 — 14 new categories and 122 more units, safer number input and display, grey/light/dark themes shared with BEAMER and SECTIONER
 
 ---
 

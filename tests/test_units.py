@@ -6,10 +6,11 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-from core.units import (CATEGORIES, convert, DELKA, RYCHLOST, TLAK, SILA,
+from core.units import (CATEGORIES, GROUPS, ConversionError, convert, search_key, DELKA, RYCHLOST, TLAK, SILA,
                         HUSTOTA, TEPLOTA, VYKON, LOMOVA, HMOTNOST,
                         PLOSNA_HMOTNOST, ZRYCHLENI, ROZDIL_TEPLOT,
                         LINIOVE_ZATIZENI, HMOT_PRUTOK, SFC_TAH, SFC_VYKON)
+from reference_factors import FACTORS
 
 CHECKS = [
     # (kategorie, hodnota, z, do, ocekavani, tolerance_rel)
@@ -35,9 +36,9 @@ CHECKS = [
     (TEPLOTA, 15, "°C", "°F", 59.0, 1e-12),
     (TEPLOTA, 288.15, "K", "°R", 518.67, 1e-10),
     (VYKON, 1, "hp", "kW", 0.7456999, 1e-6),
-    (VYKON, 1, "k (PS)", "W", 735.49875, 0),
+    (VYKON, 1, "PS", "W", 735.49875, 0),
     (LOMOVA, 1, "ksi·√in", "MPa·√m", 1.098843, 1e-5),
-    (LOMOVA, 1, "MPa·√m", "N/mm^3/2", 31.6227766, 1e-9),
+    (LOMOVA, 1, "MPa·√m", "N/mm^(3/2)", 31.6227766, 1e-9),
     (PLOSNA_HMOTNOST, 1, "oz/yd²", "g/m²", 33.9057, 1e-5),
     (ZRYCHLENI, 1, "g", "ft/s²", 32.17405, 1e-6),
     # rozdil teplot (linearni, bez offsetu)
@@ -56,6 +57,36 @@ CHECKS = [
     # BSFC: 1 lb/(hp·h) = 608.277 g/(kW·h)
     (SFC_VYKON, 1, "lb/(hp·h)", "g/(kW·h)", 608.2774, 1e-6),
     (SFC_VYKON, 250, "g/(kW·h)", "lb/(hp·h)", 0.4110, 2e-4),
+    # nulove vysledky musi byt presne 0, ne zbytek po zaokrouhleni
+    (TEPLOTA, 32, "°F", "°C", 0.0, 0),
+    (TEPLOTA, 0, "°F", "°F", 0.0, 0),
+    (TEPLOTA, -273.15, "°C", "K", 0.0, 0),
+    (TEPLOTA, -459.67, "°F", "K", 0.0, 0),
+    (TEPLOTA, 0, "K", "°F", -459.67, 1e-12),
+    (TEPLOTA, 0, "°R", "°C", -273.15, 1e-12),
+    # zaporny rozdil teplot je v poradku
+    (ROZDIL_TEPLOT, -500, "°C", "°F", -900.0, 1e-12),
+    # ocel v jednotkach resicu: hodnoty z tabulky Solver systemy
+    (HUSTOTA, 7850, "kg/m³", "slinch/in³", 7.34544492961e-4, 1e-11),
+    (HUSTOTA, 7850, "kg/m³", "t/mm³", 7.85e-9, 1e-14),
+    (ZRYCHLENI, 1, "g", "mm/s²", 9806.65, 1e-14),
+    (TLAK, 760, "Torr", "Pa", 101325.0, 1e-15),
+    (TLAK, 760, "mmHg", "Pa", 101325.0144354, 1e-12),
+    # mezivysledek pretece, vysledek ne
+    (DELKA, 1e308, "km", "km", 1e308, 0),
+    (DELKA, 1e308, "km", "NM", 1e308 / 1.852, 1e-14),
+]
+
+# (kategorie, hodnota, z, do, ocekavany klic chyby)
+REJECTED = [
+    (TEPLOTA, -300, "°C", "K", "conv_err_below_zero"),
+    (TEPLOTA, -1, "K", "K", "conv_err_below_zero"),
+    (TEPLOTA, -460, "°F", "°C", "conv_err_below_zero"),
+    (TEPLOTA, -1e-10, "K", "K", "conv_err_below_zero"),
+    (TEPLOTA, 1.7e308, "K", "°F", "conv_err_range"),
+    (DELKA, math.nan, "m", "m", "conv_err_range"),
+    (DELKA, math.inf, "m", "mm", "conv_err_range"),
+    (DELKA, 1e308, "km", "mm", "conv_err_range"),
 ]
 
 
@@ -63,8 +94,7 @@ def main():
     failed = 0
     for cat, val, f, t, expected, tol in CHECKS:
         got = convert(cat, val, f, t)
-        rel = abs(got - expected) / abs(expected)
-        ok = rel <= max(tol, 1e-15)
+        ok = math.isclose(got, expected, rel_tol=max(tol, 1e-15))
         status = "OK  " if ok else "FAIL"
         if not ok:
             failed += 1
@@ -76,12 +106,57 @@ def main():
         for u in cat.units:
             x = convert(cat, 123.456, base, u.symbol)
             back = convert(cat, x, u.symbol, base)
-            if abs(back - 123.456) / 123.456 > 1e-12:
+            if not math.isclose(back, 123.456, rel_tol=1e-12):
                 print(f"FAIL roundtrip {cat.name}: {base} <-> {u.symbol}")
                 failed += 1
 
+    def check(cond, msg):
+        nonlocal failed
+        if not cond:
+            print(f"FAIL {msg}")
+            failed += 1
+
+    # kazda linearni jednotka proti nezavislemu faktoru
+    n_ref = 0
+    for cat in CATEGORIES:
+        if cat is TEPLOTA:
+            continue
+        ref = FACTORS.get(cat.name_en, {})
+        check(set(ref) == {u.symbol for u in cat.units},
+              f"{cat.name}: katalog a reference_factors.py nemaji stejne jednotky")
+        for u in cat.units:
+            if u.symbol in ref:
+                n_ref += 1
+                check(math.isclose(u.factor, ref[u.symbol], rel_tol=1e-13),
+                      f"faktor {cat.name} / {u.symbol}: {u.factor!r} vs {ref[u.symbol]!r}")
+
+    for cat, val, f, t, key in REJECTED:
+        try:
+            got = convert(cat, val, f, t)
+            check(False, f"{val} {f} -> {t} melo selhat, vyslo {got}")
+        except ConversionError as e:
+            check(e.key == key, f"{val} {f} -> {t}: klic {e.key}, cekan {key}")
+
+    # katalog: jednoznacne symboly a nazvy, referencni jednotka, skupiny
+    for cat in CATEGORIES:
+        symbols = [u.symbol for u in cat.units]
+        check(len(set(symbols)) == len(symbols), f"{cat.name}: opakovany symbol")
+        check(cat.base_symbol in symbols, f"{cat.name}: chybi referencni jednotka")
+        check(cat.unit(cat.base_symbol).factor == 1.0, f"{cat.name}: referencni faktor neni 1")
+        check(all(u.name and u.name_en and u.factor > 0 for u in cat.units),
+              f"{cat.name}: chybi nazev nebo je spatny faktor")
+    grouped = [c.name for _, _, cats in GROUPS for c in cats]
+    check(sorted(grouped) == sorted(c.name for c in CATEGORIES),
+          "kazda kategorie musi byt prave v jedne skupine")
+
+    # hledani bez diakritiky, hornich indexu a stredovych tecek
+    for typed, symbol in (("kg/m3", "kg/m³"), ("N.mm", "N·mm"), ("mm4", "mm⁴"),
+                          ("MPA", "MPa"), ("um", "µm"), ("inH2O", "inH₂O")):
+        check(search_key(typed) == search_key(symbol), f"hledani {typed} -> {symbol}")
+    check(search_key("Délka") == "delka", "hledani bez diakritiky")
+
     print(f"\n{'VSE OK' if failed == 0 else f'{failed} CHYB'} "
-          f"({len(CHECKS)} kontrol + roundtrip vsech jednotek)")
+          f"({len(CHECKS)} kontrol, {n_ref} nezavislych faktoru + roundtrip vsech jednotek)")
     return failed
 
 
