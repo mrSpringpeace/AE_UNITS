@@ -1,17 +1,37 @@
 """Perzistence uzivatelskych nastaveni."""
 
+import ctypes
 import json
+import locale
 
 from core import paths
 from core.formatting import MODES, valid_digits
 
 _PATH = paths.writable_dir() / "settings.json"
 
+THEMES = ("grey", "light", "dark", "system")
+LANGS = ("cs", "en")
+
+
+def lang_for(lcid: int) -> str:
+    """Jazyk programu pro jazyk Windows: cestina a slovenstina CS, ostatni EN."""
+    return "cs" if lcid & 0x3FF in (0x05, 0x1B) else "en"    # primarni jazyk
+
+
+def system_lang() -> str:
+    """Jazyk, ve kterem se program otevre poprve."""
+    try:
+        return lang_for(ctypes.windll.kernel32.GetUserDefaultUILanguage())
+    except AttributeError:                       # mimo Windows
+        name = (locale.getlocale()[0] or "").lower()
+        return "cs" if name.startswith(("cs", "sk")) else "en"
+
+
 _DEFAULTS = {
     "theme":      "grey",
     "fmt_mode":   "auto",
     "fmt_digits": 6,
-    "lang":       "cs",
+    "lang":       system_lang(),
 }
 
 # Migrace starych cesky/anglicky psanych klicu na interni
@@ -20,9 +40,6 @@ _FMT_MIGRATE = {
     "Vědecký (1.23e+05)": "sci",
     "Pevný (123456.79)":  "fixed",
 }
-
-THEMES = ("grey", "light", "dark", "system")
-LANGS = ("cs", "en")
 
 _THEME_MIGRATE = {
     "Tmavý": "dark",

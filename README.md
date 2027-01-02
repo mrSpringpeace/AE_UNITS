@@ -3,7 +3,7 @@
   AE_UNITS
 </h1>
 
-Desktop utility for aerospace engineers and designers. Replaces ad-hoc Google searches for unit conversions, atmospheric data, and FEM/CFD solver unit systems. Bilingual — CS / EN.
+Desktop utility for aerospace engineers and designers. Replaces ad-hoc Google searches for unit conversions, atmospheric data, and FEM/CFD solver unit systems. Bilingual — CS / EN; the first start follows the Windows display language.
 
 [![Tests](https://github.com/mrSpringpeace/AE_UNITS/actions/workflows/tests.yml/badge.svg)](https://github.com/mrSpringpeace/AE_UNITS/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
@@ -187,6 +187,7 @@ The test suite compares every linear unit with an independent factor generated b
 - [x] More materials (29 entries: further Al alloys, Ti, steels, composites, cores)
 - [x] v0.42 — ISA endpoint/ΔISA fixes, EN materials & OpenFOAM labels, portable/APPDATA data dir, packaging fixes
 - [x] v0.43 — 14 new categories and 122 more units, safer number input and display, grey/light/dark themes shared with BEAMER and SECTIONER
+- [x] v0.43.1 — the first start follows the Windows display language
 
 ---
 
