@@ -36,6 +36,23 @@ def main():
             check(d["theme"] == "grey", "default theme grey")
             check(d["fmt_mode"] == "auto", "default fmt")
 
+            # jazyk prvniho spusteni podle jazyka Windows
+            for lcid, want in ((0x0405, "cs"), (0x041B, "cs"), (0x0409, "en"),
+                               (0x0809, "en"), (0x0407, "en"), (0, "en")):
+                got = settings.lang_for(lcid)
+                check(got == want, f"jazyk pro {lcid:#06x}: {got}")
+            check(settings.system_lang() in settings.LANGS, "jazyk systemu")
+            for system in settings.LANGS:
+                with mock.patch.dict(settings._DEFAULTS, lang=system):
+                    sp.unlink(missing_ok=True)
+                    check(settings.load()["lang"] == system,
+                          f"prvni spusteni {system}")
+                    # ulozena volba ma prednost pred jazykem systemu
+                    for saved in settings.LANGS:
+                        sp.write_text(json.dumps({"lang": saved}), encoding="utf-8")
+                        check(settings.load()["lang"] == saved,
+                              f"ulozeny {saved}, system {system}")
+
             # migrate old Czech theme labels
             sp.write_text(json.dumps({
                 "theme": "Tmavý",

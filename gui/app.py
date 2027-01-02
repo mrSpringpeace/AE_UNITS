@@ -14,7 +14,7 @@ from gui.tab_airspeed import AirspeedTab
 from gui.tab_materials import MaterialsTab
 
 APP_TITLE = "AE_UNITS"
-VERSION = "0.43"
+VERSION = "0.43.1"
 
 
 class App(ctk.CTk):
@@ -23,7 +23,7 @@ class App(ctk.CTk):
         super().__init__()
 
         self._s = cfg.load()
-        i18n.set_lang(self._s.get("lang", "cs"))
+        i18n.set_lang(self._s["lang"])
         theme.set_theme(self._s["theme"])
         formatting.set_format(mode=self._s["fmt_mode"],
                               digits=self._s["fmt_digits"])
@@ -76,7 +76,7 @@ class App(ctk.CTk):
 
         self.lang_switch = ctk.CTkSegmentedButton(
             bar, values=["EN", "CS"], command=self._on_lang_change, width=90)
-        self.lang_switch.set(self._s.get("lang", "cs").upper())
+        self.lang_switch.set(self._s["lang"].upper())
         self.lang_switch.grid(row=0, column=9, padx=(8, 12), pady=8)
 
         # --- taby --------------------------------------------------------
